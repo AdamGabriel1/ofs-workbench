@@ -16,6 +16,26 @@ core main() {
     ofsprop.check("escape html", editor_core.html_escape("<a href=\"x\">&</a>") == "&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;", "html");
     ofsprop.check("linhas", ofs_array_len(editor_core.lines("a\r\nb\n\nc")) == 4, "a,b,vazia,c");
 
+    // arvore: arquivo da raiz vira link; diretorio vira <details> com os arquivos dentro
+    forge arv: Array<obsidian> = ["a.txt", "docs/b.md", "docs/sub/c.ofs"];
+    forge h = editor_core.tree_html(arv);
+    ofsprop.check("arvore: arquivo da raiz", ofs_str_contains(h, "href=\"/edit?p=a.txt\""), h);
+    ofsprop.check("arvore: diretorio em details", ofs_str_contains(h, "<details open><summary>docs/</summary>"), h);
+    ofsprop.check("arvore: subdiretorio aninhado", ofs_str_contains(h, "<summary>sub/</summary>"), h);
+    ofsprop.check("arvore: arquivo dentro do diretorio", ofs_str_contains(h, "href=\"/edit?p=b.md\""), h);
+    ofsprop.check("ext_of", editor_core.ext_of("x/y.py") == ".py" && editor_core.ext_of("semext") == "", "ext");
+
+    // realce: palavra-chave, string e comentario; o resto e escapado
+    forge hl = editor_core.highlight("vein f() { echo(\"a<b\"); } // fim", ".ofs");
+    ofsprop.check("realce kw", ofs_str_contains(hl, "<span class=\"kw\">vein</span> f()"), hl);
+    ofsprop.check("realce string escapada", ofs_str_contains(hl, "<span class=\"str\">&quot;a&lt;b&quot;</span>"), hl);
+    ofsprop.check("realce comentario", ofs_str_contains(hl, "<span class=\"com\">// fim</span>"), hl);
+    forge hp = editor_core.highlight("def f(): # nota\nreturn 1", ".py");
+    ofsprop.check("realce python comentario com #", ofs_str_contains(hp, "<span class=\"com\"># nota</span>"), hp);
+    ofsprop.check("realce python kw", ofs_str_contains(hp, "<span class=\"kw\">return</span>"), hp);
+    forge ht = editor_core.highlight("x = \"sem fim", ".txt");
+    ofsprop.check("realce sem palavras-chave em .txt", !ofs_str_contains(ht, "class=\"kw\""), ht);
+
     // propriedade: nenhum caminho com '..' ou '/' inicial passa
     ofsprop.start(3);
     cycle (fog caso = 0; caso < 300; caso++) {

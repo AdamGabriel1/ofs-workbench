@@ -3,6 +3,7 @@
 // Mundo: Array<Array<stone>> com colunas fixas (colunas sao arrays paralelos, indexados
 // pelo id da entidade):
 //   0 x   1 y   2 largura   3 altura   4 vx   5 vy   6 dinamico (0/1)   7 no chao (0/1)   8 cor 0xRRGGBB
+//   9 vivo (0/1): entidade removida nao colide, nao se move e nao aparece no render
 // Sem monolith: passar um monolith por valor dentro de laço vaza pilha (ver README).
 // Caixas AABB; estaticas (chao, paredes) nao se movem; dinamicas caem com a gravidade.
 // Passo inteiro, eixo X depois eixo Y. Nao use velocidade maior que a menor caixa (sem tunelamento).
@@ -13,7 +14,7 @@ namespace g2d {
     vein new_world() -> Array<Array<stone>> {
         forge w: Array<Array<stone>> = [];
         forge k: stone = 0;
-        while (k < 9) {
+        while (k < 10) {
             forge col: Array<stone> = [];
             ofs_array_push(w, col);
             k = k + 1;
@@ -36,12 +37,37 @@ namespace g2d {
         if (dinamico) { ofs_array_push(ofs_array_get(w, 6), 1); } else { ofs_array_push(ofs_array_get(w, 6), 0); }
         ofs_array_push(ofs_array_get(w, 7), 0);
         ofs_array_push(ofs_array_get(w, 8), cor);
+        ofs_array_push(ofs_array_get(w, 9), 1);
         return count(w) - 1;
     }
 
     vein set_velocity(w: Array<Array<stone>>, id: stone, vx: stone, vy: stone) -> void {
         ofs_array_set(ofs_array_get(w, 4), id, vx);
         ofs_array_set(ofs_array_get(w, 5), id, vy);
+    }
+
+    vein live(w: Array<Array<stone>>, id: stone) -> bool { return ofs_array_get(ofs_array_get(w, 9), id) == 1; }
+
+    // Remove a entidade: ela para de colidir, de se mover e de aparecer. O id nao e reutilizado.
+    vein remove(w: Array<Array<stone>>, id: stone) -> void {
+        ofs_array_set(ofs_array_get(w, 9), id, 0);
+        ofs_array_set(ofs_array_get(w, 4), id, 0);
+        ofs_array_set(ofs_array_get(w, 5), id, 0);
+    }
+
+    // Entrada: velocidade horizontal da entidade (o jogador escolhe a direcao a cada quadro).
+    vein move(w: Array<Array<stone>>, id: stone, vx: stone) -> void {
+        if (live(w, id)) { ofs_array_set(ofs_array_get(w, 4), id, vx); }
+    }
+
+    // Entrada: pulo. So tem efeito se a entidade estiver no chao. forca > 0 (pixels por passo).
+    vein jump(w: Array<Array<stone>>, id: stone, forca: stone) -> bool {
+        if (live(w, id) && on_ground(w, id)) {
+            ofs_array_set(ofs_array_get(w, 5), id, 0 - forca);
+            ofs_array_set(ofs_array_get(w, 7), id, 0);
+            return true;
+        }
+        return false;
     }
 
     vein x(w: Array<Array<stone>>, id: stone) -> stone { return ofs_array_get(ofs_array_get(w, 0), id); }
@@ -76,7 +102,7 @@ namespace g2d {
         forge j: stone = 0;
         forge nvy: stone = 0;
         while (i < n) {
-            if (ofs_array_get(dyn, i) == 1) {
+            if (ofs_array_get(dyn, i) == 1 && live(w, i)) {
                 ofs_array_set(ground, i, 0);
                 nvy = ofs_array_get(vys, i) + gravidade;
                 if (nvy > 8) { nvy = 8; }
@@ -84,7 +110,7 @@ namespace g2d {
                 ofs_array_set(xs, i, ofs_array_get(xs, i) + ofs_array_get(vxs, i));
                 j = 0;
                 while (j < n) {
-                    if (ofs_array_get(dyn, j) == 0 && overlap(w, i, j)) {
+                    if (ofs_array_get(dyn, j) == 0 && live(w, j) && overlap(w, i, j)) {
                         if (ofs_array_get(vxs, i) > 0) {
                             ofs_array_set(xs, i, ofs_array_get(xs, j) - ofs_array_get(ws, i));
                         } else {
@@ -97,7 +123,7 @@ namespace g2d {
                 ofs_array_set(ys, i, ofs_array_get(ys, i) + ofs_array_get(vys, i));
                 j = 0;
                 while (j < n) {
-                    if (ofs_array_get(dyn, j) == 0 && overlap(w, i, j)) {
+                    if (ofs_array_get(dyn, j) == 0 && live(w, j) && overlap(w, i, j)) {
                         if (ofs_array_get(vys, i) > 0) {
                             ofs_array_set(ys, i, ofs_array_get(ys, j) - ofs_array_get(hs, i));
                             ofs_array_set(ground, i, 1);
@@ -121,10 +147,10 @@ namespace g2d {
         forge i: stone = 0;
         forge j: stone = 0;
         while (i < n) {
-            if (ofs_array_get(dyn, i) == 1) {
+            if (ofs_array_get(dyn, i) == 1 && live(w, i)) {
                 j = 0;
                 while (j < n) {
-                    if (ofs_array_get(dyn, j) == 0 && overlap(w, i, j)) { c = c + 1; }
+                    if (ofs_array_get(dyn, j) == 0 && live(w, j) && overlap(w, i, j)) { c = c + 1; }
                     j = j + 1;
                 }
             }
@@ -152,7 +178,7 @@ namespace g2d {
                 rgb = 16777215;
                 k = 0;
                 while (k < n) {
-                    if (px >= x(w, k) && px < x(w, k) + ofs_array_get(ofs_array_get(w, 2), k)
+                    if (live(w, k) && px >= x(w, k) && px < x(w, k) + ofs_array_get(ofs_array_get(w, 2), k)
                         && py >= y(w, k) && py < y(w, k) + ofs_array_get(ofs_array_get(w, 3), k)) {
                         rgb = ofs_array_get(ofs_array_get(w, 8), k);
                     }

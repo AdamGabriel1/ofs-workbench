@@ -9,6 +9,7 @@ port=$((20000 + RANDOM % 20000))
 ws="$(mktemp -d)"
 printf 'ola mundo\n' > "$ws/ola.txt"
 printf '# Notas\n' > "$ws/notas.md"
+mkdir -p "$ws/sub" && printf 'sub\n' > "$ws/sub/dentro.txt"
 status=0
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1"; status=1; }
@@ -22,6 +23,15 @@ get() { curl -s -i "http://127.0.0.1:$port$1"; }
 
 resp=$(get "/")
 if [[ "$resp" == *"HTTP/1.1 200"* && "$resp" == *"notas.md"* && "$resp" == *"ola.txt"* ]]; then pass "lista arquivos da raiz"; else fail "lista"; fi
+
+resp=$(get "/view?p=notas.md")
+if [[ "$resp" == *"HTTP/1.1 200"* && "$resp" == *"Notas"* ]]; then pass "visao com realce abre arquivo"; else fail "visao"; fi
+
+resp=$(get "/view?p=..%2Fetc%2Fpasswd")
+if [[ "$resp" == *"HTTP/1.1 400"* ]]; then pass "visao: traversal rejeitado (400)"; else fail "visao traversal"; fi
+
+resp=$(get "/")
+if [[ "$resp" == *"<details"* && "$resp" == *"/view?p=notas.md"* ]]; then pass "arvore com details e link de visao"; else fail "arvore"; fi
 
 resp=$(get "/edit?p=notas.md")
 if [[ "$resp" == *"HTTP/1.1 200"* && "$resp" == *"# Notas"* ]]; then pass "abre arquivo"; else fail "abre arquivo"; fi

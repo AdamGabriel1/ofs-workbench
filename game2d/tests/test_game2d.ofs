@@ -43,5 +43,46 @@ core main() {
             ofsprop.check("sem penetracao", g2d.penetrations(m) == 0, "caso " + caso + " passo " + t);
         }
     }
+    // 5. ciclo de vida: entidade removida some do render e nao colide
+    forge rv = g2d.new_world();
+    g2d.add_box(rv, 0, 50, 64, 10, false, 0);
+    forge caixa = g2d.add_box(rv, 10, 0, 6, 6, true, 16711680);
+    cycle (fog t = 0; t < 200; t++) { g2d.step(rv, 1); }
+    forge antes = g2d.render_ppm(rv, 20, 60);
+    g2d.remove(rv, caixa);
+    forge depois = g2d.render_ppm(rv, 20, 60);
+    ofsprop.check("removida some do render", antes != depois, "render igual");
+    ofsprop.check("removida some do render (sem pixel vermelho)", ofs_str_contains(depois, "255 0 0") == false, "vermelho");
+    ofsprop.check("removida nao tem colisao", g2d.penetrations(rv) == 0, "penetracao");
+    cycle (fog t = 0; t < 5; t++) { g2d.step(rv, 1); }
+    ofsprop.check("removida nao se move", g2d.y(rv, caixa) == 44, "y=" + g2d.y(rv, caixa));
+
+    // 6. estatica removida deixa de bloquear a dinamica
+    forge sr = g2d.new_world();
+    forge parede = g2d.add_box(sr, 30, 0, 4, 60, false, 0);
+    forge b3 = g2d.add_box(sr, 0, 10, 6, 6, true, 0);
+    g2d.set_velocity(sr, b3, 7, 0);
+    cycle (fog t = 0; t < 5; t++) { g2d.step(sr, 0); }
+    ofsprop.check("parede bloqueia antes de remover", g2d.x(sr, b3) == 24, "x=" + g2d.x(sr, b3));
+    g2d.remove(sr, parede);
+    g2d.move(sr, b3, 7);
+    cycle (fog t = 0; t < 10; t++) { g2d.step(sr, 0); }
+    ofsprop.check("parede removida nao bloqueia", g2d.x(sr, b3) == 94, "x=" + g2d.x(sr, b3));
+
+    // 7. entrada: pulo so no chao, volta ao chao, e move muda a velocidade horizontal
+    forge ent = g2d.new_world();
+    g2d.add_box(ent, 0, 50, 64, 10, false, 0);
+    forge j = g2d.add_box(ent, 10, 0, 6, 6, true, 0);
+    cycle (fog t = 0; t < 200; t++) { g2d.step(ent, 1); }
+    ofsprop.check("pulo aceito no chao", g2d.jump(ent, j, 6) == true, "jump");
+    ofsprop.check("pulo nao repete no ar", g2d.jump(ent, j, 6) == false, "jump2");
+    g2d.step(ent, 1);
+    ofsprop.check("pulo sobe", g2d.y(ent, j) < 44, "y=" + g2d.y(ent, j));
+    cycle (fog t = 0; t < 60; t++) { g2d.step(ent, 1); }
+    ofsprop.check("pulo volta ao chao", g2d.y(ent, j) == 44 && g2d.on_ground(ent, j), "y=" + g2d.y(ent, j));
+    g2d.move(ent, j, 2);
+    g2d.step(ent, 1);
+    ofsprop.check("move define velocidade horizontal", g2d.x(ent, j) == 12, "x=" + g2d.x(ent, j));
+
     echo("saida: " + ofsprop.report("game2d"));
 }

@@ -1,5 +1,6 @@
 // editor_server: editor de texto no navegador, em OFS (ofsweb).
-// Rotas: GET / (lista), GET /edit?p=CAMINHO (formulario), POST /save (grava e volta ao formulario).
+// Rotas: GET / (arvore), GET /edit?p=CAMINHO (formulario), GET /view?p=CAMINHO (realce, so leitura),
+// POST /save (grava e volta ao formulario).
 // Raiz: variavel de ambiente EDITOR_ROOT (padrao ./workspace), so arquivos de texto editaveis.
 // Porta: EDITOR_PORT (padrao 8090). Escuta so em 127.0.0.1 (ofsweb).
 
@@ -22,7 +23,7 @@ namespace editor_srv {
     vein page(titulo: obsidian, corpo: obsidian) -> Response {
         return ofsweb.html(200, "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>"
             + editor_core.html_escape(titulo) + "</title><style>body{font-family:sans-serif;margin:1.5rem}"
-            + "textarea{width:100%;height:70vh;font-family:monospace}a{margin-right:.8rem}</style></head><body>"
+            + "textarea{width:100%;height:70vh;font-family:monospace}a{margin-right:.8rem}details{margin-left:1rem}summary{cursor:pointer}ul{list-style:none;padding-left:.5rem}.codigo{background:#f6f6f6;padding:1rem;overflow:auto}.kw{color:#7a1fa2;font-weight:bold}.str{color:#0b7a3b}.com{color:#777;font-style:italic}</style></head><body>"
             + corpo + "</body></html>");
     }
 
@@ -34,22 +35,33 @@ namespace editor_srv {
     }
 
     vein index(req: Request) -> Response {
-        forge corpo = "<h1>Editor</h1><ul>";
         forge linhas = editor_core.lines(list_files());
+        forge prefixo = root() + "/";
+        forge rels: Array<obsidian> = [];
         forge i: stone = 0;
         while (i < ofs_array_len(linhas)) {
             forge caminho: obsidian = ofs_array_get(linhas, i);
-            forge prefixo = root() + "/";
             if (ofs_str_len(caminho) > ofs_str_len(prefixo)) {
                 forge rel = ofs_str_substr(caminho, ofs_str_len(prefixo), ofs_str_len(caminho) - ofs_str_len(prefixo));
                 if (editor_core.safe_rel(rel)) {
-                    corpo = corpo + "<li><a href=\"/edit?p=" + editor_core.html_escape(rel) + "\">"
-                        + editor_core.html_escape(rel) + "</a></li>";
+                    ofs_array_push(rels, rel);
                 }
             }
             i = i + 1;
         }
-        return page("Editor", corpo + "</ul>");
+        return page("Editor", "<h1>Editor</h1>" + editor_core.tree_html(rels));
+    }
+
+    // leitura com realce de sintaxe (nao edita)
+    vein view(req: Request) -> Response {
+        forge p = query_param(req, "p");
+        if (!editor_core.safe_rel(p)) { return ofsweb.text(400, "Caminho invalido"); }
+        forge full = root() + "/" + p;
+        if (!fs.exists(full)) { return ofsweb.text(404, "Nao encontrado"); }
+        forge corpo = "<h2>" + editor_core.html_escape(p) + "</h2><p><a href=\"/\">voltar</a> <a href=\"/edit?p="
+            + editor_core.html_escape(p) + "\">editar</a></p><pre class=\"codigo\">"
+            + editor_core.highlight(fs.read(full), editor_core.ext_of(p)) + "</pre>";
+        return page(p, corpo);
     }
 
     vein edit(req: Request) -> Response {
@@ -82,6 +94,7 @@ core main() {
     forge app = ofsweb.app();
     ofsweb.get(app, "/", editor_srv.index);
     ofsweb.get(app, "/edit", editor_srv.edit);
+    ofsweb.get(app, "/view", editor_srv.view);
     ofsweb.post(app, "/save", editor_srv.save);
     echo("editor: raiz = " + editor_srv.root());
     forge porta = env.get("EDITOR_PORT");

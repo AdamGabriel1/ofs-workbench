@@ -75,4 +75,132 @@ namespace editor_core {
         }
         return out;
     }
+
+    // posicao da primeira '/' em p, ou -1
+    vein slash_at(p: obsidian) -> stone {
+        forge i: stone = 0;
+        while (i < ofs_str_len(p)) {
+            if (ofs_str_char_at(p, i) == 47) { return i; }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    vein has_item(xs: Array<obsidian>, s: obsidian) -> bool {
+        forge i: stone = 0;
+        while (i < ofs_array_len(xs)) {
+            if (ofs_str_eq(ofs_array_get(xs, i), s)) { return true; }
+            i = i + 1;
+        }
+        return false;
+    }
+
+    // Arvore aninhada (<ul>/<details>) de caminhos relativos com '/' como separador.
+    // Arquivos na raiz viram links para /edit e /view; cada diretorio vira <details>.
+    vein tree_html(paths: Array<obsidian>) -> obsidian {
+        forge out: obsidian = "<ul>";
+        forge dirs: Array<obsidian> = [];
+        forge i: stone = 0;
+        while (i < ofs_array_len(paths)) {
+            forge p: obsidian = ofs_array_get(paths, i);
+            forge k = slash_at(p);
+            if (k < 0) {
+                forge e = html_escape(p);
+                out = out + "<li><a href=\"/edit?p=" + e + "\">" + e + "</a> <a href=\"/view?p=" + e + "\">ver</a></li>";
+            } else {
+                forge d: obsidian = ofs_str_substr(p, 0, k);
+                if (!has_item(dirs, d)) { ofs_array_push(dirs, d); }
+            }
+            i = i + 1;
+        }
+        forge j: stone = 0;
+        while (j < ofs_array_len(dirs)) {
+            forge d2: obsidian = ofs_array_get(dirs, j);
+            forge prefixo: obsidian = d2 + "/";
+            forge sub: Array<obsidian> = [];
+            forge m: stone = 0;
+            while (m < ofs_array_len(paths)) {
+                forge q: obsidian = ofs_array_get(paths, m);
+                if (ofs_str_len(q) > ofs_str_len(prefixo) && ofs_str_eq(ofs_str_substr(q, 0, ofs_str_len(prefixo)), prefixo)) {
+                    ofs_array_push(sub, ofs_str_substr(q, ofs_str_len(prefixo), ofs_str_len(q) - ofs_str_len(prefixo)));
+                }
+                m = m + 1;
+            }
+            out = out + "<li><details open><summary>" + html_escape(d2) + "/</summary>" + tree_html(sub) + "</details></li>";
+            j = j + 1;
+        }
+        return out + "</ul>";
+    }
+
+    // extensao com ponto (".py"), ou "" se nao houver
+    vein ext_of(p: obsidian) -> obsidian {
+        forge i: stone = ofs_str_len(p) - 1;
+        while (i >= 0) {
+            if (ofs_str_char_at(p, i) == 46) { return ofs_str_substr(p, i, ofs_str_len(p) - i); }
+            if (ofs_str_char_at(p, i) == 47) { return ""; }
+            i = i - 1;
+        }
+        return "";
+    }
+
+    vein is_word_char(c: stone) -> bool {
+        return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+    }
+
+    // palavras-chave por extensao (vazio para tipos sem realce de palavra)
+    vein keywords_of(ext: obsidian) -> Array<obsidian> {
+        if (ext == ".ofs") {
+            return ["vein", "core", "forge", "attach", "namespace", "if", "else", "while", "return", "cycle", "true", "false", "stone", "obsidian", "bool", "void"];
+        }
+        if (ext == ".py") {
+            return ["def", "return", "if", "elif", "else", "while", "for", "in", "import", "from", "class", "True", "False", "None"];
+        }
+        if (ext == ".js") {
+            return ["function", "return", "if", "else", "while", "for", "const", "let", "var", "true", "false", "null"];
+        }
+        return [];
+    }
+
+    // Realce de sintaxe em HTML: <span class="kw|str|com"> sobre texto escapado.
+    // Comentario: "//" (ofs, js, css, html...) ou "#" (py, toml) ate o fim da linha.
+    // Texto entre aspas duplas, com \ escapando, e colorido; nao cruza quebra de linha.
+    vein highlight(s: obsidian, ext: obsidian) -> obsidian {
+        forge kws = keywords_of(ext);
+        forge hash = (ext == ".py" || ext == ".toml");
+        forge n = ofs_str_len(s);
+        forge out: obsidian = "";
+        forge i: stone = 0;
+        while (i < n) {
+            forge c = ofs_str_char_at(s, i);
+            if (c == 34) {
+                forge j: stone = i + 1;
+                while (j < n && ofs_str_char_at(s, j) != 34 && ofs_str_char_at(s, j) != 10) {
+                    if (ofs_str_char_at(s, j) == 92 && j + 1 < n) { j = j + 2; } else { j = j + 1; }
+                }
+                if (j < n && ofs_str_char_at(s, j) == 34) { j = j + 1; }
+                if (j > n) { j = n; }
+                out = out + "<span class=\"str\">" + html_escape(ofs_str_substr(s, i, j - i)) + "</span>";
+                i = j;
+            } else if ((!hash && c == 47 && i + 1 < n && ofs_str_char_at(s, i + 1) == 47) || (hash && c == 35)) {
+                forge j2: stone = i;
+                while (j2 < n && ofs_str_char_at(s, j2) != 10) { j2 = j2 + 1; }
+                out = out + "<span class=\"com\">" + html_escape(ofs_str_substr(s, i, j2 - i)) + "</span>";
+                i = j2;
+            } else if (is_word_char(c)) {
+                forge j3: stone = i;
+                while (j3 < n && is_word_char(ofs_str_char_at(s, j3))) { j3 = j3 + 1; }
+                forge w: obsidian = ofs_str_substr(s, i, j3 - i);
+                if (has_item(kws, w)) {
+                    out = out + "<span class=\"kw\">" + w + "</span>";
+                } else {
+                    out = out + w;
+                }
+                i = j3;
+            } else {
+                out = out + html_escape(ofs_str_substr(s, i, 1));
+                i = i + 1;
+            }
+        }
+        return out;
+    }
 }
