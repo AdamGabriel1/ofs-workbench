@@ -1,0 +1,31 @@
+attach {F:../lib/editor_core.ofs}
+attach {F:../../../ofs-fase1/lib/ofsprop.ofs}
+
+core main() {
+    ofsprop.check("caminho simples", editor_core.safe_rel("notas.md"), "notas.md");
+    ofsprop.check("subpasta", editor_core.safe_rel("docs/a-b_c.txt"), "docs/a-b_c.txt");
+    ofsprop.check("barra inicial", !editor_core.safe_rel("/etc/x.txt"), "/etc/x.txt");
+    ofsprop.check("traversal", !editor_core.safe_rel("../x.txt"), "../x.txt");
+    ofsprop.check("traversal no meio", !editor_core.safe_rel("a/../b.txt"), "a/../b.txt");
+    ofsprop.check("oculto", !editor_core.safe_rel(".env"), ".env");
+    ofsprop.check("segmento oculto", !editor_core.safe_rel("a/.git/x.txt"), "a/.git/x.txt");
+    ofsprop.check("extensao binaria", !editor_core.safe_rel("a.png"), "a.png");
+    ofsprop.check("barra invertida", !editor_core.safe_rel("a\\b.txt"), "a\\b.txt");
+    ofsprop.check("vazio", !editor_core.safe_rel(""), "vazio");
+    ofsprop.check("barra dupla", !editor_core.safe_rel("a//b.txt"), "a//b.txt");
+    ofsprop.check("escape html", editor_core.html_escape("<a href=\"x\">&</a>") == "&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;", "html");
+    ofsprop.check("linhas", ofs_array_len(editor_core.lines("a\r\nb\n\nc")) == 4, "a,b,vazia,c");
+
+    // propriedade: nenhum caminho com '..' ou '/' inicial passa
+    ofsprop.start(3);
+    cycle (fog caso = 0; caso < 300; caso++) {
+        forge base = ofsprop.text(8);
+        forge p = "a/../" + base + ".txt";
+        ofsprop.check("'..' sempre rejeitado", !editor_core.safe_rel(p), p);
+        forge q = "/" + base + ".txt";
+        ofsprop.check("absoluto sempre rejeitado", !editor_core.safe_rel(q), q);
+        forge e = editor_core.html_escape(base);
+        ofsprop.check("html sem '<'", ofs_str_contains(e, "<") == false, e);
+    }
+    echo("saida: " + ofsprop.report("editor_core"));
+}

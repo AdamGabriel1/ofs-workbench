@@ -1,0 +1,174 @@
+// game2d: motor 2D minimo em OFS, sem janela (simulacao + renderizacao em PPM).
+//
+// Mundo: Array<Array<stone>> com colunas fixas (colunas sao arrays paralelos, indexados
+// pelo id da entidade):
+//   0 x   1 y   2 largura   3 altura   4 vx   5 vy   6 dinamico (0/1)   7 no chao (0/1)   8 cor 0xRRGGBB
+// Sem monolith: passar um monolith por valor dentro de laço vaza pilha (ver README).
+// Caixas AABB; estaticas (chao, paredes) nao se movem; dinamicas caem com a gravidade.
+// Passo inteiro, eixo X depois eixo Y. Nao use velocidade maior que a menor caixa (sem tunelamento).
+
+attach {strbuf}
+
+namespace g2d {
+    vein new_world() -> Array<Array<stone>> {
+        forge w: Array<Array<stone>> = [];
+        forge k: stone = 0;
+        while (k < 9) {
+            forge col: Array<stone> = [];
+            ofs_array_push(w, col);
+            k = k + 1;
+        }
+        return w;
+    }
+
+    vein count(w: Array<Array<stone>>) -> stone {
+        return ofs_array_len(ofs_array_get(w, 0));
+    }
+
+    // Adiciona uma caixa; devolve o id. dinamico: true/false. cor: 0xRRGGBB.
+    vein add_box(w: Array<Array<stone>>, x: stone, y: stone, bw: stone, bh: stone, dinamico: bool, cor: stone) -> stone {
+        ofs_array_push(ofs_array_get(w, 0), x);
+        ofs_array_push(ofs_array_get(w, 1), y);
+        ofs_array_push(ofs_array_get(w, 2), bw);
+        ofs_array_push(ofs_array_get(w, 3), bh);
+        ofs_array_push(ofs_array_get(w, 4), 0);
+        ofs_array_push(ofs_array_get(w, 5), 0);
+        if (dinamico) { ofs_array_push(ofs_array_get(w, 6), 1); } else { ofs_array_push(ofs_array_get(w, 6), 0); }
+        ofs_array_push(ofs_array_get(w, 7), 0);
+        ofs_array_push(ofs_array_get(w, 8), cor);
+        return count(w) - 1;
+    }
+
+    vein set_velocity(w: Array<Array<stone>>, id: stone, vx: stone, vy: stone) -> void {
+        ofs_array_set(ofs_array_get(w, 4), id, vx);
+        ofs_array_set(ofs_array_get(w, 5), id, vy);
+    }
+
+    vein x(w: Array<Array<stone>>, id: stone) -> stone { return ofs_array_get(ofs_array_get(w, 0), id); }
+    vein y(w: Array<Array<stone>>, id: stone) -> stone { return ofs_array_get(ofs_array_get(w, 1), id); }
+    vein on_ground(w: Array<Array<stone>>, id: stone) -> bool { return ofs_array_get(ofs_array_get(w, 7), id) == 1; }
+
+    // sobreposicao estrita de duas caixas (encostar nao conta)
+    vein overlap(w: Array<Array<stone>>, a: stone, b: stone) -> bool {
+        forge xs = ofs_array_get(w, 0);
+        forge ys = ofs_array_get(w, 1);
+        forge ws = ofs_array_get(w, 2);
+        forge hs = ofs_array_get(w, 3);
+        return ofs_array_get(xs, a) < ofs_array_get(xs, b) + ofs_array_get(ws, b)
+            && ofs_array_get(xs, a) + ofs_array_get(ws, a) > ofs_array_get(xs, b)
+            && ofs_array_get(ys, a) < ofs_array_get(ys, b) + ofs_array_get(hs, b)
+            && ofs_array_get(ys, a) + ofs_array_get(hs, a) > ofs_array_get(ys, b);
+    }
+
+    // Passo: gravidade (pixels/passo^2, velocidade vertical limitada a 8), depois X e Y com colisao.
+    // Variaveis declaradas fora dos laços.
+    vein step(w: Array<Array<stone>>, gravidade: stone) -> void {
+        forge n = count(w);
+        forge xs = ofs_array_get(w, 0);
+        forge ys = ofs_array_get(w, 1);
+        forge ws = ofs_array_get(w, 2);
+        forge hs = ofs_array_get(w, 3);
+        forge vxs = ofs_array_get(w, 4);
+        forge vys = ofs_array_get(w, 5);
+        forge dyn = ofs_array_get(w, 6);
+        forge ground = ofs_array_get(w, 7);
+        forge i: stone = 0;
+        forge j: stone = 0;
+        forge nvy: stone = 0;
+        while (i < n) {
+            if (ofs_array_get(dyn, i) == 1) {
+                ofs_array_set(ground, i, 0);
+                nvy = ofs_array_get(vys, i) + gravidade;
+                if (nvy > 8) { nvy = 8; }
+                ofs_array_set(vys, i, nvy);
+                ofs_array_set(xs, i, ofs_array_get(xs, i) + ofs_array_get(vxs, i));
+                j = 0;
+                while (j < n) {
+                    if (ofs_array_get(dyn, j) == 0 && overlap(w, i, j)) {
+                        if (ofs_array_get(vxs, i) > 0) {
+                            ofs_array_set(xs, i, ofs_array_get(xs, j) - ofs_array_get(ws, i));
+                        } else {
+                            ofs_array_set(xs, i, ofs_array_get(xs, j) + ofs_array_get(ws, j));
+                        }
+                        ofs_array_set(vxs, i, 0);
+                    }
+                    j = j + 1;
+                }
+                ofs_array_set(ys, i, ofs_array_get(ys, i) + ofs_array_get(vys, i));
+                j = 0;
+                while (j < n) {
+                    if (ofs_array_get(dyn, j) == 0 && overlap(w, i, j)) {
+                        if (ofs_array_get(vys, i) > 0) {
+                            ofs_array_set(ys, i, ofs_array_get(ys, j) - ofs_array_get(hs, i));
+                            ofs_array_set(ground, i, 1);
+                        } else {
+                            ofs_array_set(ys, i, ofs_array_get(ys, j) + ofs_array_get(hs, j));
+                        }
+                        ofs_array_set(vys, i, 0);
+                    }
+                    j = j + 1;
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    // Quantas caixas dinamicas estao sobrepostas a alguma estatica (0 depois de step).
+    vein penetrations(w: Array<Array<stone>>) -> stone {
+        forge n = count(w);
+        forge dyn = ofs_array_get(w, 6);
+        forge c: stone = 0;
+        forge i: stone = 0;
+        forge j: stone = 0;
+        while (i < n) {
+            if (ofs_array_get(dyn, i) == 1) {
+                j = 0;
+                while (j < n) {
+                    if (ofs_array_get(dyn, j) == 0 && overlap(w, i, j)) { c = c + 1; }
+                    j = j + 1;
+                }
+            }
+            i = i + 1;
+        }
+        return c;
+    }
+
+    // Renderiza em PPM (P3, ASCII) com fundo branco. Devolve o texto.
+    vein render_ppm(w: Array<Array<stone>>, largura: stone, altura: stone) -> obsidian {
+        forge b: StrBuf = strbuf.create(largura * altura * 12 + 64);
+        strbuf.append(b, "P3\n");
+        strbuf.append_int(b, largura);
+        strbuf.append(b, " ");
+        strbuf.append_int(b, altura);
+        strbuf.append(b, "\n255\n");
+        forge n = count(w);
+        forge py: stone = 0;
+        forge px: stone = 0;
+        forge rgb: stone = 0;
+        forge k: stone = 0;
+        while (py < altura) {
+            px = 0;
+            while (px < largura) {
+                rgb = 16777215;
+                k = 0;
+                while (k < n) {
+                    if (px >= x(w, k) && px < x(w, k) + ofs_array_get(ofs_array_get(w, 2), k)
+                        && py >= y(w, k) && py < y(w, k) + ofs_array_get(ofs_array_get(w, 3), k)) {
+                        rgb = ofs_array_get(ofs_array_get(w, 8), k);
+                    }
+                    k = k + 1;
+                }
+                strbuf.append_int(b, (rgb / 65536) % 256);
+                strbuf.append(b, " ");
+                strbuf.append_int(b, (rgb / 256) % 256);
+                strbuf.append(b, " ");
+                strbuf.append_int(b, rgb % 256);
+                strbuf.append(b, " ");
+                px = px + 1;
+            }
+            strbuf.append(b, "\n");
+            py = py + 1;
+        }
+        return strbuf.to_obsidian(b);
+    }
+}

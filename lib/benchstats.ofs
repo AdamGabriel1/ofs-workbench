@@ -1,0 +1,68 @@
+// benchstats: estatisticas de amostras de tempo (inteiros, em ms ou ns).
+// As funcoes nao alteram o array recebido.
+
+attach {sort}
+
+namespace benchstats {
+    // copia de xs ordenada crescente
+    vein sorted_copy(xs: Array<stone>) -> Array<stone> {
+        forge out: Array<stone> = [];
+        forge i: stone = 0;
+        while (i < ofs_array_len(xs)) {
+            ofs_array_push(out, ofs_array_get(xs, i));
+            i = i + 1;
+        }
+        sort.stones(out);
+        return out;
+    }
+
+    // menor valor; 0 se vazio
+    vein min(xs: Array<stone>) -> stone {
+        if (ofs_array_len(xs) == 0) { return 0; }
+        forge best = ofs_array_get(xs, 0);
+        forge i: stone = 1;
+        while (i < ofs_array_len(xs)) {
+            forge v = ofs_array_get(xs, i);
+            if (v < best) { best = v; }
+            i = i + 1;
+        }
+        return best;
+    }
+
+    // mediana (media dos dois centrais quando o tamanho e par); 0 se vazio
+    vein median(xs: Array<stone>) -> stone {
+        forge n = ofs_array_len(xs);
+        if (n == 0) { return 0; }
+        forge s = sorted_copy(xs);
+        if (n % 2 == 1) { return ofs_array_get(s, n / 2); }
+        return (ofs_array_get(s, n / 2 - 1) + ofs_array_get(s, n / 2)) / 2;
+    }
+
+    // media inteira (arredondada para baixo); 0 se vazio
+    vein mean(xs: Array<stone>) -> stone {
+        forge n = ofs_array_len(xs);
+        if (n == 0) { return 0; }
+        forge total: stone = 0;
+        forge i: stone = 0;
+        while (i < n) {
+            total = total + ofs_array_get(xs, i);
+            i = i + 1;
+        }
+        return total / n;
+    }
+
+    // razao v / base em centesimos (250 = 2,50x); 0 se base for 0
+    vein ratio_x100(v: stone, base: stone) -> stone {
+        if (base <= 0) { return 0; }
+        return (v * 100) / base;
+    }
+
+    // "2,50x" para uma razao em centesimos
+    vein fmt_ratio(r: stone) -> obsidian {
+        forge inteiro = r / 100;
+        forge frac = r % 100;
+        forge f = ofs_stone_to_obsidian(frac);
+        if (frac < 10) { f = "0" + f; }
+        return ofs_stone_to_obsidian(inteiro) + "," + f + "x";
+    }
+}

@@ -1,0 +1,18 @@
+// Bola caindo sobre um chao e uma parede; grava o quadro final em PPM.
+// Rodar a partir da pasta do projeto: ofs run examples/bola.ofs
+attach {F:../lib/game2d.ofs}
+attach {fs}
+
+core main() {
+    forge w = g2d.new_world();
+    g2d.add_box(w, 0, 50, 64, 10, false, 8421504);     // chao
+    g2d.add_box(w, 40, 30, 4, 20, false, 8421504);     // parede
+    forge bola = g2d.add_box(w, 4, 0, 6, 6, true, 16711680);
+    g2d.set_velocity(w, bola, 1, 0);
+    cycle (fog t = 0; t < 120; t++) {
+        g2d.step(w, 1);
+    }
+    echo("bola em x=" + g2d.x(w, bola) + " y=" + g2d.y(w, bola));
+    fs.write("quadro.ppm", g2d.render_ppm(w, 64, 60));
+    echo("quadro gravado em quadro.ppm");
+}

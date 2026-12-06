@@ -1,0 +1,78 @@
+// editor_core: regras puras do editor web (sem I/O).
+// Caminhos sao relativos a raiz do workspace e so podem apontar para arquivos de texto.
+
+namespace editor_core {
+    // extensoes editaveis
+    vein ext_ok(p: obsidian) -> bool {
+        forge n = ofs_str_len(p);
+        forge exts: Array<obsidian> = [".txt", ".md", ".ofs", ".oll", ".oal", ".html", ".css", ".js", ".json", ".py", ".toml"];
+        forge i: stone = 0;
+        while (i < ofs_array_len(exts)) {
+            forge e: obsidian = ofs_array_get(exts, i);
+            if (n >= ofs_str_len(e) && ofs_str_eq(ofs_str_substr(p, n - ofs_str_len(e), ofs_str_len(e)), e)) {
+                return true;
+            }
+            i = i + 1;
+        }
+        return false;
+    }
+
+    // Caminho relativo seguro: nao vazio, sem '/' inicial, sem '\', sem NUL,
+    // sem segmentos vazios, '.' ou '..', sem segmentos ocultos, so caracteres
+    // [A-Za-z0-9_.-/] e extensao editavel.
+    vein safe_rel(p: obsidian) -> bool {
+        forge n = ofs_str_len(p);
+        if (n == 0 || n > 200) { return false; }
+        if (ofs_str_char_at(p, 0) == 47) { return false; }
+        forge seg_start: stone = 0;
+        forge i: stone = 0;
+        while (i <= n) {
+            if (i == n || ofs_str_char_at(p, i) == 47) {
+                forge len = i - seg_start;
+                if (len == 0) { return false; }
+                if (ofs_str_char_at(p, seg_start) == 46) { return false; }
+                seg_start = i + 1;
+            } else {
+                forge c = ofs_str_char_at(p, i);
+                forge ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+                        || c == 95 || c == 46 || c == 45;
+                if (!ok) { return false; }
+            }
+            i = i + 1;
+        }
+        return ext_ok(p);
+    }
+
+    // escapa para HTML (texto e atributos)
+    vein html_escape(s: obsidian) -> obsidian {
+        forge out: obsidian = "";
+        forge i: stone = 0;
+        while (i < ofs_str_len(s)) {
+            forge c = ofs_str_char_at(s, i);
+            if (c == 38) { out = out + "&amp;"; }
+            else if (c == 60) { out = out + "&lt;"; }
+            else if (c == 62) { out = out + "&gt;"; }
+            else if (c == 34) { out = out + "&quot;"; }
+            else { out = out + ofs_str_substr(s, i, 1); }
+            i = i + 1;
+        }
+        return out;
+    }
+
+    // "linha1\nlinha2" -> Array das linhas (sem \r)
+    vein lines(s: obsidian) -> Array<obsidian> {
+        forge out: Array<obsidian> = [];
+        forge start: stone = 0;
+        forge i: stone = 0;
+        while (i <= ofs_str_len(s)) {
+            if (i == ofs_str_len(s) || ofs_str_char_at(s, i) == 10) {
+                forge end = i;
+                if (end > start && ofs_str_char_at(s, end - 1) == 13) { end = end - 1; }
+                ofs_array_push(out, ofs_str_substr(s, start, end - start));
+                start = i + 1;
+            }
+            i = i + 1;
+        }
+        return out;
+    }
+}

@@ -1,0 +1,51 @@
+attach {F:../lib/benchstats.ofs}
+attach {F:../../ofs-fase1/lib/ofsprop.ofs}
+
+core main() {
+    // exemplos fixos
+    ofsprop.check("mediana impar", benchstats.median([5, 1, 3]) == 3, "[5,1,3]");
+    ofsprop.check("mediana par", benchstats.median([1, 2, 3, 4]) == 2, "[1,2,3,4]");
+    ofsprop.check("mediana vazia", benchstats.median([]) == 0, "[]");
+    ofsprop.check("media", benchstats.mean([2, 4, 6]) == 4, "[2,4,6]");
+    ofsprop.check("ratio 2,50x", benchstats.ratio_x100(5, 2) == 250, "5/2");
+    ofsprop.check("fmt 2,50x", benchstats.fmt_ratio(250) == "2,50x", "250");
+    ofsprop.check("fmt 1,05x", benchstats.fmt_ratio(105) == "1,05x", "105");
+
+    // propriedades com amostras aleatorias, semente fixa
+    ofsprop.start(7);
+    cycle (fog caso = 0; caso < 300; caso++) {
+        forge n = ofsprop.int_in(1, 9);
+        forge xs: Array<stone> = [];
+        forge sumario = "";
+        cycle (fog i = 0; i < n; i++) {
+            forge v = ofsprop.int_in(0, 1000);
+            ofs_array_push(xs, v);
+            sumario = sumario + v + " ";
+        }
+        forge med = benchstats.median(xs);
+        ofsprop.check("mediana entre min e max", med >= benchstats.min(xs) && med <= maximo(xs), sumario);
+        // a ordem da entrada nao muda a mediana
+        forge rev: Array<stone> = [];
+        forge j: stone = n - 1;
+        while (j >= 0) {
+            ofs_array_push(rev, ofs_array_get(xs, j));
+            j = j - 1;
+        }
+        ofsprop.check("mediana independe da ordem", benchstats.median(rev) == med, sumario);
+        // a entrada nao e alterada
+        ofsprop.check("entrada intacta", ofs_array_get(xs, 0) == ofs_array_get(rev, n - 1), sumario);
+        ofsprop.check("media entre min e max", benchstats.mean(xs) >= benchstats.min(xs) && benchstats.mean(xs) <= maximo(xs), sumario);
+    }
+
+    echo("saida: " + ofsprop.report("benchstats"));
+}
+
+vein maximo(xs: Array<stone>) -> stone {
+    forge best: stone = 0;
+    forge i: stone = 0;
+    while (i < ofs_array_len(xs)) {
+        if (ofs_array_get(xs, i) > best) { best = ofs_array_get(xs, i); }
+        i = i + 1;
+    }
+    return best;
+}

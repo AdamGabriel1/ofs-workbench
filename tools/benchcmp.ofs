@@ -1,0 +1,149 @@
+// benchcmp: compara comandos por tempo de parede e mostra uma tabela em Markdown.
+//
+// Uso (a partir da raiz deste projeto):
+//   ofs run tools/benchcmp.ofs < exemplo/bench.txt > resultado.md
+//
+// Formato do manifesto (stdin):
+//   runs 5                          <- execucoes medidas por comando (padrao 5)
+//   aquecimento 1                   <- execucoes sem medir antes (padrao 1)
+//   rotulo | comando de shell
+//   # linhas com # no inicio e linhas vazias sao ignoradas
+// Cada comando roda com /bin/sh -c. Codigo de saida diferente de 0 vira "falhou".
+
+attach {F:../lib/benchstats.ofs}
+attach {process}
+attach {chrono}
+attach {io}
+
+namespace benchcmp {
+    vein trim(s: obsidian) -> obsidian {
+        forge a: stone = 0;
+        forge b = ofs_str_len(s);
+        while (a < b && _ws(ofs_str_char_at(s, a))) { a = a + 1; }
+        while (b > a && _ws(ofs_str_char_at(s, b - 1))) { b = b - 1; }
+        return ofs_str_substr(s, a, b - a);
+    }
+
+    vein _ws(c: stone) -> bool {
+        return c == 32 || c == 9 || c == 13 || c == 10;
+    }
+
+    // posicao de ch em s, ou -1
+    vein index_of(s: obsidian, ch: stone) -> stone {
+        forge i: stone = 0;
+        while (i < ofs_str_len(s)) {
+            if (ofs_str_char_at(s, i) == ch) { return i; }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    vein starts_with(s: obsidian, p: obsidian) -> bool {
+        if (ofs_str_len(s) < ofs_str_len(p)) { return false; }
+        return ofs_str_eq(ofs_str_substr(s, 0, ofs_str_len(p)), p);
+    }
+
+    // inteiro depois de "chave " (ex.: "runs 5"); padrao se nao for numero
+    vein int_after(s: obsidian, chave: obsidian, padrao: stone) -> stone {
+        if (!starts_with(s, chave + " ")) { return padrao; }
+        forge v = trim(ofs_str_substr(s, ofs_str_len(chave) + 1, ofs_str_len(s) - ofs_str_len(chave) - 1));
+        forge n: stone = 0;
+        forge i: stone = 0;
+        if (ofs_str_len(v) == 0) { return padrao; }
+        while (i < ofs_str_len(v)) {
+            forge c = ofs_str_char_at(v, i);
+            if (c < 48 || c > 57) { return padrao; }
+            n = n * 10 + (c - 48);
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // mede `cmd` (warmup + runs). Devolve tempos em ms; em falha, devolve vazio e ok = false.
+    vein measure(cmd: obsidian, runs: stone, warm: stone, ok: Array<bool>) -> Array<stone> {
+        forge tempos: Array<stone> = [];
+        forge argv: Array<obsidian> = ["-c", cmd];
+        forge i: stone = 0;
+        while (i < warm + runs) {
+            forge t0 = chrono.mono_ms();
+            forge r = process.run("/bin/sh", argv, "");
+            forge t1 = chrono.mono_ms();
+            if (r.exit_code != 0) {
+                ofs_array_set(ok, 0, false);
+                return tempos;
+            }
+            if (i >= warm) { ofs_array_push(tempos, t1 - t0); }
+            i = i + 1;
+        }
+        ofs_array_set(ok, 0, true);
+        return tempos;
+    }
+}
+
+core main() {
+    forge runs: stone = 5;
+    forge warm: stone = 1;
+    forge rotulos: Array<obsidian> = [];
+    forge comandos: Array<obsidian> = [];
+
+    while (true) {
+        forge linha = benchcmp.trim(etch_raw());
+        if (etch_eof() && ofs_str_len(linha) == 0) { break; }
+        if (ofs_str_len(linha) == 0) { continue; }
+        if (ofs_str_char_at(linha, 0) == 35) { continue; }
+        if (benchcmp.starts_with(linha, "runs ")) { runs = benchcmp.int_after(linha, "runs", runs); continue; }
+        if (benchcmp.starts_with(linha, "aquecimento ")) { warm = benchcmp.int_after(linha, "aquecimento", warm); continue; }
+        forge bar = benchcmp.index_of(linha, 124);
+        if (bar < 0) { echo("linha ignorada (falta '|'): " + linha); continue; }
+        ofs_array_push(rotulos, benchcmp.trim(ofs_str_substr(linha, 0, bar)));
+        ofs_array_push(comandos, benchcmp.trim(ofs_str_substr(linha, bar + 1, ofs_str_len(linha) - bar - 1)));
+    }
+
+    // medicao
+    forge medianas: Array<stone> = [];
+    forge minimos: Array<stone> = [];
+    forge medias: Array<stone> = [];
+    forge falhas: Array<bool> = [];
+    forge status: Array<obsidian> = [];
+    forge k: stone = 0;
+    while (k < ofs_array_len(rotulos)) {
+        forge ok: Array<bool> = [false];
+        forge tempos = benchcmp.measure(ofs_array_get(comandos, k), runs, warm, ok);
+        if (ofs_array_get(ok, 0)) {
+            ofs_array_push(medianas, benchstats.median(tempos));
+            ofs_array_push(minimos, benchstats.min(tempos));
+            ofs_array_push(medias, benchstats.mean(tempos));
+            ofs_array_push(status, "ok");
+        } else {
+            ofs_array_push(medianas, -1);
+            ofs_array_push(minimos, -1);
+            ofs_array_push(medias, -1);
+            ofs_array_push(status, "falhou");
+        }
+        k = k + 1;
+    }
+
+    // melhor mediana entre os que deram certo
+    forge melhor: stone = -1;
+    k = 0;
+    while (k < ofs_array_len(medianas)) {
+        forge m = ofs_array_get(medianas, k);
+        if (ofs_array_get(status, k) == "ok" && (melhor < 0 || m < melhor)) { melhor = m; }
+        k = k + 1;
+    }
+
+    echo("| teste | mediana (ms) | minimo (ms) | media (ms) | vs. mais rapido |");
+    echo("|---|---:|---:|---:|---:|");
+    k = 0;
+    while (k < ofs_array_len(rotulos)) {
+        if (ofs_array_get(status, k) == "ok") {
+            forge m = ofs_array_get(medianas, k);
+            echo("| " + ofs_array_get(rotulos, k) + " | " + m + " | " + ofs_array_get(minimos, k) + " | " + ofs_array_get(medias, k) + " | " + benchstats.fmt_ratio(benchstats.ratio_x100(m, melhor)) + " |");
+        } else {
+            echo("| " + ofs_array_get(rotulos, k) + " | falhou | - | - | - |");
+        }
+        k = k + 1;
+    }
+    echo("");
+    echo("Execucoes medidas por teste: " + runs + " (aquecimento: " + warm + ").");
+}
