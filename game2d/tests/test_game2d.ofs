@@ -1,5 +1,5 @@
 attach {F:../lib/game2d.ofs}
-attach {F:../../../ofs-fase1/lib/ofsprop.ofs}
+attach {F:../../vendor/ofsprop.ofs}
 
 core main() {
     // 1. queda: a bola para sobre o chao (y = 50 - 6 = 44) e fica marcada no chao

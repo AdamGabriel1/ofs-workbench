@@ -1,0 +1,59 @@
+// ofsprop: testes com propriedades para OFS.
+// Gera entradas aleatorias com semente fixa (reproduzivel) e conta casos e falhas.
+// Nao faz shrinking: ao falhar, mostra o primeiro caso que quebrou a propriedade.
+//
+// Uso tipico:
+//   ofsprop.start(42);
+//   cycle (fog i = 0; i < 500; i++) {
+//       forge n = ofsprop.int_in(-100, 100);
+//       ofsprop.check("dobro e par", (n * 2) % 2 == 0, "n=" + n);
+//   }
+//   ofsprop.report("aritmetica");
+
+attach {random}
+
+namespace ofsprop {
+    bast ALPHABET: obsidian = "abcXYZ 019=\"-_.";
+
+    fog checks: stone = 0;
+    fog failures: stone = 0;
+
+    vein start(seed: stone) -> void {
+        random.seed(seed);
+        checks = 0;
+        failures = 0;
+    }
+
+    vein int_in(lo: stone, hi: stone) -> stone {
+        return random.int(lo, hi);
+    }
+
+    // texto aleatorio de 0 a maxlen caracteres, de um alfabeto com espacos, aspas e '='
+    vein text(maxlen: stone) -> obsidian {
+        forge n = random.int(0, maxlen);
+        forge out = "";
+        forge k = ofs_str_len(ALPHABET);
+        cycle (fog i = 0; i < n; i++) {
+            forge j = random.int(0, k - 1);
+            out = out + ofs_str_substr(ALPHABET, j, 1);
+        }
+        return out;
+    }
+
+    // registra um caso; ok = resultado da propriedade, example = descricao do caso
+    vein check(name: obsidian, ok: bool, example: obsidian) -> void {
+        checks = checks + 1;
+        if (!ok) {
+            failures = failures + 1;
+            if (failures == 1) {
+                echo("  falha em \"" + name + "\" com caso: " + example);
+            }
+        }
+    }
+
+    // imprime o resumo e devolve o numero de falhas
+    vein report(name: obsidian) -> stone {
+        echo(name + ": " + checks + " casos, " + failures + " falhas");
+        return failures;
+    }
+}

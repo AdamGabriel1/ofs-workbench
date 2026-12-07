@@ -1,5 +1,5 @@
 attach {F:../lib/benchstats.ofs}
-attach {F:../../ofs-fase1/lib/ofsprop.ofs}
+attach {F:../vendor/ofsprop.ofs}
 
 core main() {
     // exemplos fixos
