@@ -14,6 +14,7 @@ core main() {
     ofsprop.check("vazio", !editor_core.safe_rel(""), "vazio");
     ofsprop.check("barra dupla", !editor_core.safe_rel("a//b.txt"), "a//b.txt");
     ofsprop.check("escape html", editor_core.html_escape("<a href=\"x\">&</a>") == "&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;", "html");
+    ofsprop.check("crlf vira lf", editor_core.to_lf("a\r\nb\rc\n") == "a\nb\rc\n", "a\r\nb\rc");
     ofsprop.check("linhas", ofs_array_len(editor_core.lines("a\r\nb\n\nc")) == 4, "a,b,vazia,c");
 
     // arvore: arquivo da raiz vira link; diretorio vira <details> com os arquivos dentro

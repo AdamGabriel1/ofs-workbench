@@ -99,6 +99,11 @@ core main() {
         ofs_array_push(comandos, benchcmp.trim(ofs_str_substr(linha, bar + 1, ofs_str_len(linha) - bar - 1)));
     }
 
+    if (runs < 1) {
+        echo("erro: 'runs' deve ser pelo menos 1 (recebido: " + runs + ")");
+        exit(1);
+    }
+
     // medicao
     forge medianas: Array<stone> = [];
     forge minimos: Array<stone> = [];

@@ -22,6 +22,12 @@ core main() {
             ofs_array_push(xs, v);
             sumario = sumario + v + " ";
         }
+        forge copia: Array<stone> = [];
+        forge c = 0;
+        while (c < n) {
+            ofs_array_push(copia, ofs_array_get(xs, c));
+            c = c + 1;
+        }
         forge med = benchstats.median(xs);
         ofsprop.check("mediana entre min e max", med >= benchstats.min(xs) && med <= maximo(xs), sumario);
         // a ordem da entrada nao muda a mediana
@@ -33,11 +39,21 @@ core main() {
         }
         ofsprop.check("mediana independe da ordem", benchstats.median(rev) == med, sumario);
         // a entrada nao e alterada
-        ofsprop.check("entrada intacta", ofs_array_get(xs, 0) == ofs_array_get(rev, n - 1), sumario);
         ofsprop.check("media entre min e max", benchstats.mean(xs) >= benchstats.min(xs) && benchstats.mean(xs) <= maximo(xs), sumario);
+        ofsprop.check("entrada intacta", iguais(xs, copia), sumario);
     }
 
     echo("saida: " + ofsprop.report("benchstats"));
+}
+
+vein iguais(a: Array<stone>, b: Array<stone>) -> bool {
+    if (ofs_array_len(a) != ofs_array_len(b)) { return false; }
+    forge i: stone = 0;
+    while (i < ofs_array_len(a)) {
+        if (ofs_array_get(a, i) != ofs_array_get(b, i)) { return false; }
+        i = i + 1;
+    }
+    return true;
 }
 
 vein maximo(xs: Array<stone>) -> stone {

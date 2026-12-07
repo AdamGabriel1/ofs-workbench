@@ -16,6 +16,22 @@ namespace editor_srv {
         return r;
     }
 
+    // caminho com symlinks resolvidos; "" se nao existir
+    vein real_path(p: obsidian) -> obsidian {
+        forge r = process.run("realpath", ["-e", "--", p], "");
+        if (r.exit_code != 0) { return ""; }
+        return ofs_array_get(editor_core.lines(r.stdout), 0);
+    }
+
+    // o alvo real (depois de symlinks) continua dentro da raiz real
+    vein inside_root(p: obsidian) -> bool {
+        forge base = real_path(root());
+        forge real = real_path(root() + "/" + p);
+        if (ofs_str_len(base) == 0 || ofs_str_len(real) == 0) { return false; }
+        return ofs_str_len(real) > ofs_str_len(base)
+            && ofs_str_eq(ofs_str_substr(real, 0, ofs_str_len(base) + 1), base + "/");
+    }
+
     vein query_param(req: Request, name: obsidian) -> obsidian {
         return ofsweb.query_param(req, name);
     }
@@ -58,6 +74,7 @@ namespace editor_srv {
         if (!editor_core.safe_rel(p)) { return ofsweb.text(400, "Caminho invalido"); }
         forge full = root() + "/" + p;
         if (!fs.exists(full)) { return ofsweb.text(404, "Nao encontrado"); }
+        if (!inside_root(p)) { return ofsweb.text(400, "Caminho invalido"); }
         forge corpo = "<h2>" + editor_core.html_escape(p) + "</h2><p><a href=\"/\">voltar</a> <a href=\"/edit?p="
             + editor_core.html_escape(p) + "\">editar</a></p><pre class=\"codigo\">"
             + editor_core.highlight(fs.read(full), editor_core.ext_of(p)) + "</pre>";
@@ -69,6 +86,7 @@ namespace editor_srv {
         if (!editor_core.safe_rel(p)) { return ofsweb.text(400, "Caminho invalido"); }
         forge full = root() + "/" + p;
         if (!fs.exists(full)) { return ofsweb.text(404, "Nao encontrado"); }
+        if (!inside_root(p)) { return ofsweb.text(400, "Caminho invalido"); }
         return form_page(p, fs.read(full), "");
     }
 
@@ -81,10 +99,11 @@ namespace editor_srv {
 
     vein save(req: Request) -> Response {
         forge p = ofsweb.form(req, "p");
-        forge c = ofsweb.form(req, "c");
+        forge c = editor_core.to_lf(ofsweb.form(req, "c"));
         if (!editor_core.safe_rel(p)) { return ofsweb.text(400, "Caminho invalido"); }
         forge full = root() + "/" + p;
         if (!fs.exists(full)) { return ofsweb.text(404, "Nao encontrado"); }
+        if (!inside_root(p)) { return ofsweb.text(400, "Caminho invalido"); }
         if (!fs.write(full, c)) { return ofsweb.text(500, "Falha ao gravar"); }
         return form_page(p, c, "<p>Salvo.</p>");
     }

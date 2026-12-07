@@ -86,6 +86,19 @@ namespace editor_core {
         return -1;
     }
 
+    // CRLF (o textarea do navegador envia assim) vira LF; CR solto fica
+    vein to_lf(s: obsidian) -> obsidian {
+        forge out: obsidian = "";
+        forge i: stone = 0;
+        while (i < ofs_str_len(s)) {
+            if (!(ofs_str_char_at(s, i) == 13 && i + 1 < ofs_str_len(s) && ofs_str_char_at(s, i + 1) == 10)) {
+                out = out + ofs_str_substr(s, i, 1);
+            }
+            i = i + 1;
+        }
+        return out;
+    }
+
     vein has_item(xs: Array<obsidian>, s: obsidian) -> bool {
         forge i: stone = 0;
         while (i < ofs_array_len(xs)) {

@@ -8,6 +8,8 @@ Tres projetos em OFS, todos com testes:
 | `editor/` | Editor de arquivos de texto no navegador, sobre `ofsweb` | `bash editor/tests/run.sh` |
 | `game2d/` | Motor 2D minimo (colisao AABB, gravidade, render PPM) | `bash game2d/tests/run.sh` |
 
+Todos os runners carregam `~/.local/bin/ofs.env` (OFSCC, OFS_RUNTIME, OFS_STDLIB) quando o arquivo existe.
+
 ## Benchmark
 
 ```
@@ -33,12 +35,13 @@ cd editor && EDITOR_ROOT=workspace EDITOR_PORT=8090 ofs run lib/editor_server.of
 ```
 
 Rotas: `GET /` lista arquivos, `GET /edit?p=`, `POST /save`. Caminhos so aceitam
-`[A-Za-z0-9_.-/]`, sem `..`, sem segmentos ocultos e so extensoes de texto. Escuta em 127.0.0.1.
+`[A-Za-z0-9_.-/]`, sem `..`, sem segmentos ocultos e so extensoes de texto. Links simbolicos que saem da
+raiz sao recusados (o caminho real e checado). Escuta em 127.0.0.1.
 
 ## Motor 2D
 
 `game2d/lib/game2d.ofs`. O mundo e um `Array<Array<stone>>` com colunas
-(x, y, largura, altura, vx, vy, dinamico, no chao, cor). Exemplo que grava `quadro.ppm`:
+(x, y, largura, altura, vx, vy, dinamico, no chao, cor, vivo). Exemplo que grava `quadro.ppm`:
 `ofs run examples/bola.ofs`.
 
 ## Limitacoes e licoes registradas
@@ -49,3 +52,4 @@ Rotas: `GET /` lista arquivos, `GET /edit?p=`, `POST /save`. Caminhos so aceitam
 - `forge` dentro de laco: o motor 2D declara as variaveis fora dos laços por cautela.
 - O motor nao tem janela; a saida e PPM. Sem tunelamento: velocidade menor que a menor caixa.
 - Os testes do motor geram 4800 verificacoes com semente fixa, e o editor usa so o servidor local.
+- Dinamica x dinamica nao colide: so dinamica x estatica (chao, paredes) e resolvido. Duas caixas dinamicas se atravessam.

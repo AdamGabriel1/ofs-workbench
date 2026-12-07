@@ -55,6 +55,28 @@ fi
 resp=$(curl -s -i -X POST --data 'p=../fora.txt&c=x' "http://127.0.0.1:$port/save")
 if [[ "$resp" == *"HTTP/1.1 400"* && ! -e "$ws/../fora.txt" ]]; then pass "salvar fora da raiz rejeitado"; else fail "salvar fora"; fi
 
+resp=$(curl -s -i -X POST --data 'p=ola.txt&c=a%0D%0Ab' "http://127.0.0.1:$port/save")
+if [[ "$resp" == *"HTTP/1.1 200"* ]] && [ "$(cat "$ws/ola.txt")" = "$(printf 'a\nb')" ]; then
+  pass "salva CRLF do navegador como LF"
+else
+  fail "CRLF"
+fi
+
+# symlink dentro da raiz apontando para fora: view, edit e save recusam
+out="$(mktemp -d)"
+printf 'segredo\n' > "$out/segredo.txt"
+ln -s "$out/segredo.txt" "$ws/link.txt"
+ln -s "$out" "$ws/dir-link"
+resp=$(get "/view?p=link.txt")
+if [[ "$resp" == *"HTTP/1.1 400"* && "$resp" != *segredo* ]]; then pass "visao recusa symlink para fora"; else fail "visao symlink"; fi
+resp=$(get "/edit?p=link.txt")
+if [[ "$resp" == *"HTTP/1.1 400"* && "$resp" != *segredo* ]]; then pass "edicao recusa symlink para fora"; else fail "edicao symlink"; fi
+resp=$(get "/edit?p=dir-link%2Fsegredo.txt")
+if [[ "$resp" == *"HTTP/1.1 400"* && "$resp" != *segredo* ]]; then pass "edicao recusa diretorio-link para fora"; else fail "dir-link"; fi
+resp=$(curl -s -i -X POST --data 'p=link.txt&c=invadido' "http://127.0.0.1:$port/save")
+if [[ "$resp" == *"HTTP/1.1 400"* && "$(cat "$out/segredo.txt")" = "segredo" ]]; then pass "salvar recusa symlink para fora"; else fail "salvar symlink"; fi
+rm -rf "$out"
+
 for pid in $(ss -ltnp 2>/dev/null | grep ":$port " | grep -o 'pid=[0-9]*' | cut -d= -f2); do kill "$pid" 2>/dev/null; done
 rm -rf "$ws"
 exit $status

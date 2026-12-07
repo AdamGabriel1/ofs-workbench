@@ -17,4 +17,6 @@ check '| quebrado | falhou |' "comando que falha aparece como falhou"
 check '| rapido |.* 1,00x |' "mais rapido tem razao 1,00x"
 check 'linha ignorada (falta' "linha sem '|' e reportada"
 check 'Execucoes medidas por teste: 3 (aquecimento: 1)' "resumo de execucoes"
+printf 'runs 0\nx | true\n' | ofs run "$root/tools/benchcmp.ofs" > "$out" 2>&1; code=$?
+if [ $code -ne 0 ] && grep -q "pelo menos 1" "$out"; then echo "PASS runs 0 recusado com erro"; else echo "FAIL runs 0"; fail=1; fi
 exit $fail

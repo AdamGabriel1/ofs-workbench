@@ -7,6 +7,7 @@
 // Sem monolith: passar um monolith por valor dentro de laço vaza pilha (ver README).
 // Caixas AABB; estaticas (chao, paredes) nao se movem; dinamicas caem com a gravidade.
 // Passo inteiro, eixo X depois eixo Y. Nao use velocidade maior que a menor caixa (sem tunelamento).
+// Colisao so entre dinamica x estatica: duas caixas dinamicas se atravessam.
 
 attach {strbuf}
 
