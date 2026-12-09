@@ -8,6 +8,19 @@
 // Caixas AABB; estaticas (chao, paredes) nao se movem; dinamicas caem com a gravidade.
 // Passo inteiro, eixo X depois eixo Y. Nao use velocidade maior que a menor caixa (sem tunelamento).
 // Colisao so entre dinamica x estatica: duas caixas dinamicas se atravessam.
+//
+// API publica (namespace g2d, mundo = w):
+//   new_world() / add_box(w, x, y, larg, alt, dinamico, cor) -> id
+//   set_pos(w, id, x, y) / set_velocity(w, id, vx, vy) / move(w, id, vx) / jump(w, id, forca)
+//   x, y, vx, vy, live, on_ground / remove(w, id) / count(w) / overlap(w, a, b) / penetrations(w)
+//   step(w, gravidade)           passo fisico (gravidade, colisao X depois Y)
+//   render_ppm(w, larg, alt)     saida estatica em PPM (P3), devolve texto
+//   grade_texto(w, larg, alt, simbolos)   grade de caracteres, um por id
+// Terminal (POSIX): game2d_entrada_inicio() / game2d_entrada_fim() / game2d_tecla() /
+//   game2d_quadro(ms) / game2d_desenha_terminal(w, larg, alt, simbolos)
+// Limitacoes: POSIX apenas (usa stty via /dev/tty); o modo cru so e restaurado se o programa
+// chegar a game2d_entrada_fim(). Para jogar, use examples/pong.sh (restaura o terminal em
+// SIGTERM/SIGINT/SIGHUP). Ver game2d/README.md.
 
 claim rift
 

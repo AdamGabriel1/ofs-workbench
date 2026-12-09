@@ -1,6 +1,7 @@
 // Pong no terminal: raquete do jogador (W/S), raquete da IA, bola com rebote e placar.
 // Teclas: W sobe, S desce, Q (ou Ctrl+C) sai.
-// Rodar a partir da pasta do projeto: ofs run examples/pong.ofs
+// Rodar: examples/pong.sh (recomendado: restaura o terminal mesmo se o processo for morto).
+// `ofs run examples/pong.ofs` direto deixa o terminal em modo cru se for morto por SIGTERM.
 // Colisao bola x raquete e feita aqui (game2d so resolve dinamica x estatica).
 attach {F:../lib/game2d.ofs}
 
