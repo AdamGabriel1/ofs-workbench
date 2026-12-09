@@ -51,6 +51,9 @@ Use sempre `pong.sh`, nao `ofs run examples/pong.ofs` direto. `pong.sh` salva o 
 terminal (`stty -g`) e o restaura ao sair, inclusive com SIGTERM, SIGINT ou SIGHUP. Se o
 processo for morto sem isso, o terminal fica em modo cru (sem eco) e precisa de `stty sane`.
 
+Testado em pty (Linux) com SIGINT, SIGTERM e SIGHUP, e com um filho que ignora SIGTERM
+(`tests/test_pong_sinais.sh`). Nao testado em macOS.
+
 O `PONG_TIMEOUT` usa `timeout --foreground`. Sem `--foreground`, o filho do `timeout` fica
 em outro grupo de processos e o `stty` dele recebe SIGTTOU ao tocar o terminal.
 
@@ -62,7 +65,7 @@ em outro grupo de processos e o `stty` dele recebe SIGTTOU ao tocar o terminal.
 ## Limitacoes
 
 - Sem janela: apenas terminal.
-- Somente POSIX (Linux, macOS): a entrada usa `stty` via `/dev/tty`.
+- Somente POSIX: a entrada usa `stty` via `/dev/tty`. Testado so em Linux; macOS nao foi testado.
 - Colisao dinamica x dinamica nao existe: duas caixas dinamicas se atravessam. Colisao so
   entre dinamica e estatica.
 - Sem tunelamento: velocidade nao pode passar do tamanho da menor caixa por passo.
