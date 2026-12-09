@@ -1,0 +1,75 @@
+attach {F:../examples/pong.ofs}
+attach {F:../../vendor/ofsprop.ofs}
+
+core main() {
+    // 1. sobreposicao: encostar nao conta, sobrepor conta
+    ofsprop.check("encostar nao sobrepoe", sobrepoe(0, 0, 1, 1, 1, 0, 1, 1) == false, "encostar");
+    ofsprop.check("sobrepor conta", sobrepoe(0, 0, 2, 2, 1, 1, 2, 2) == true, "sobrepor");
+
+    // 2. rebate vertical: inverte so fora do campo
+    ofsprop.check("rebate no teto", rebate_y(-1, -1, 1, 20) == 1, "teto");
+    ofsprop.check("rebate no chao", rebate_y(20, 1, 1, 20) == -1, "chao");
+    ofsprop.check("sem rebate no meio", rebate_y(5, 1, 1, 20) == 1, "meio");
+    ofsprop.check("prende no teto", prende_y(-3, 1, 20) == 0, "prende");
+    ofsprop.check("prende no chao", prende_y(25, 4, 20) == 16, "prende2");
+
+    // 3. pontuacao
+    ofsprop.check("ponto da IA pela esquerda", pontua(-1, 1, 60) == -1, "esq");
+    ofsprop.check("ponto do jogador pela direita", pontua(60, 1, 60) == 1, "dir");
+    ofsprop.check("sem ponto no campo", pontua(30, 1, 60) == 0, "campo");
+
+    // 4. IA segue a bola
+    ofsprop.check("IA desce", alvo_ia(15, 1, 2, 4) == 1, "desce");
+    ofsprop.check("IA sobe", alvo_ia(0, 1, 10, 4) == -1, "sobe");
+    ofsprop.check("IA parada alinhada", alvo_ia(9, 1, 8, 4) == 0, "alinhada");
+
+    // 5. raquete: anda e prende no campo
+    ofsprop.check("raquete anda", move_raq(8, -1, 20, 4) == 7, "anda");
+    ofsprop.check("raquete prende em cima", move_raq(0, -1, 20, 4) == 0, "prende");
+    ofsprop.check("raquete prende embaixo", move_raq(16, 1, 20, 4) == 16, "prende2");
+
+    // 6. passo da bola: sem rebote, anda
+    forge w = novo_jogo();
+    g2d.set_pos(w, BOLA, 10, 5);
+    g2d.set_velocity(w, BOLA, 1, 1);
+    ofsprop.check("sem ponto no meio", passo_bola(w) == 0, "meio");
+    ofsprop.check("bola anda", g2d.x(w, BOLA) == 11 && g2d.y(w, BOLA) == 6, "x=" + g2d.x(w, BOLA));
+
+    // 7. rebote no teto: y=0 com vy=-1 vira vy=+1 e fica em y=0
+    g2d.set_pos(w, BOLA, 10, 0);
+    g2d.set_velocity(w, BOLA, 1, -1);
+    passo_bola(w);
+    ofsprop.check("rebote no teto", g2d.vy(w, BOLA) == 1 && g2d.y(w, BOLA) == 0, "vy=" + g2d.vy(w, BOLA));
+
+    // 8. rebote na raquete do jogador: bola indo para a esquerda na face da raquete
+    g2d.set_pos(w, BOLA, 3, 9);
+    g2d.set_velocity(w, BOLA, -1, 0);
+    passo_bola(w);
+    ofsprop.check("rebote na raquete jogador", g2d.vx(w, BOLA) == 1 && g2d.x(w, BOLA) == 3, "x=" + g2d.x(w, BOLA));
+
+    // 9. rebote na raquete da IA: bola indo para a direita
+    g2d.set_pos(w, BOLA, 56, 9);
+    g2d.set_velocity(w, BOLA, 1, 0);
+    passo_bola(w);
+    ofsprop.check("rebote na raquete IA", g2d.vx(w, BOLA) == -1 && g2d.x(w, BOLA) == 56, "x=" + g2d.x(w, BOLA));
+
+    // 10. bola fora do campo pela esquerda: ponto da IA e saque para o centro
+    g2d.set_pos(w, BOLA, -1, 15);
+    g2d.set_velocity(w, BOLA, -1, 1);
+    forge p = passo_bola(w);
+    ofsprop.check("ponto da IA no passo", p == -1, "p=" + p);
+    ofsprop.check("saque apos ponto", g2d.x(w, BOLA) == 30 && g2d.y(w, BOLA) == 10 && g2d.vx(w, BOLA) == -1, "x=" + g2d.x(w, BOLA));
+
+    // 11. partida simulada: as duas raquetes seguem a bola por 2000 passos, bola sempre no campo (y)
+    forge s = novo_jogo();
+    forge dentro = true;
+    cycle (fog t = 0; t < 2000; t++) {
+        g2d.set_pos(s, RAQ_JOG, 2, move_raq(g2d.y(s, RAQ_JOG), alvo_ia(g2d.y(s, BOLA), 1, g2d.y(s, RAQ_JOG), RAQ_H), CAMPO_H, RAQ_H));
+        g2d.set_pos(s, RAQ_IA, CAMPO_W - 3, move_raq(g2d.y(s, RAQ_IA), alvo_ia(g2d.y(s, BOLA), 1, g2d.y(s, RAQ_IA), RAQ_H), CAMPO_H, RAQ_H));
+        passo_bola(s);
+        if (g2d.y(s, BOLA) < 0 || g2d.y(s, BOLA) >= CAMPO_H) { dentro = false; }
+    }
+    ofsprop.check("bola sempre no campo em y", dentro, "fora");
+
+    echo("saida: " + ofsprop.report("pong"));
+}

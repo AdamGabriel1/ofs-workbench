@@ -1,0 +1,124 @@
+// Pong no terminal: raquete do jogador (W/S), raquete da IA, bola com rebote e placar.
+// Teclas: W sobe, S desce, Q (ou Ctrl+C) sai.
+// Rodar a partir da pasta do projeto: ofs run examples/pong.ofs
+// Colisao bola x raquete e feita aqui (game2d so resolve dinamica x estatica).
+attach {F:../lib/game2d.ofs}
+
+const CAMPO_W: stone = 60;
+const CAMPO_H: stone = 20;
+const RAQ_H: stone = 4;
+const BOLA: stone = 2;
+const RAQ_JOG: stone = 0;
+const RAQ_IA: stone = 1;
+
+// Caixas se sobrepoem (encostar nao conta). Mesma regra de g2d.overlap.
+vein sobrepoe(ax: stone, ay: stone, aw: stone, ah: stone, bx: stone, by: stone, bw: stone, bh: stone) -> bool {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+// Nova velocidade vertical: inverte se a caixa (y, h) saiu do campo [0, campo_h].
+vein rebate_y(y: stone, vy: stone, h: stone, campo_h: stone) -> stone {
+    if (y < 0 || y + h > campo_h) { return 0 - vy; }
+    return vy;
+}
+
+// Posicao vertical presa dentro do campo.
+vein prende_y(y: stone, h: stone, campo_h: stone) -> stone {
+    if (y < 0) { return 0; }
+    if (y + h > campo_h) { return campo_h - h; }
+    return y;
+}
+
+// Ponto: +1 se a bola saiu pela direita (jogador marca), -1 pela esquerda (IA marca), 0 se nao.
+vein pontua(bx: stone, bw: stone, campo_w: stone) -> stone {
+    if (bx + bw <= 0) { return -1; }
+    if (bx >= campo_w) { return 1; }
+    return 0;
+}
+
+// Movimento da IA: -1, 0 ou +1 para centralizar a raquete na bola. Centros em metade de pixel
+// (dobrados, sem divisao); zona morta de 1 para nao oscilar quando a bola e raquete tem paridade diferente.
+vein alvo_ia(bola_y: stone, bola_h: stone, raq_y: stone, raq_h: stone) -> stone {
+    forge cb = bola_y * 2 + bola_h;
+    forge cr = raq_y * 2 + raq_h;
+    if (cb < cr - 1) { return -1; }
+    if (cb > cr + 1) { return 1; }
+    return 0;
+}
+
+// Anda a raquete dy e prende no campo.
+vein move_raq(y: stone, dy: stone, campo_h: stone, h: stone) -> stone {
+    return prende_y(y + dy, h, campo_h);
+}
+
+// Um passo fisico da bola: integra, rebate em parede e raquete, reposiciona apos ponto.
+// Devolve +1/-1 se houve ponto (ver pontua), 0 caso contrario.
+vein passo_bola(w: Array<Array<stone>>) -> stone {
+    g2d.step(w, 0);
+    forge bx = g2d.x(w, BOLA);
+    forge by = g2d.y(w, BOLA);
+    forge vx = g2d.vx(w, BOLA);
+    forge vy = g2d.vy(w, BOLA);
+    vy = rebate_y(by, vy, 1, CAMPO_H);
+    by = prende_y(by, 1, CAMPO_H);
+    if (vx < 0 && sobrepoe(bx, by, 1, 1, g2d.x(w, RAQ_JOG), g2d.y(w, RAQ_JOG), 1, RAQ_H)) {
+        bx = g2d.x(w, RAQ_JOG) + 1;
+        vx = 0 - vx;
+    }
+    if (vx > 0 && sobrepoe(bx, by, 1, 1, g2d.x(w, RAQ_IA), g2d.y(w, RAQ_IA), 1, RAQ_H)) {
+        bx = g2d.x(w, RAQ_IA) - 1;
+        vx = 0 - vx;
+    }
+    g2d.set_pos(w, BOLA, bx, by);
+    g2d.set_velocity(w, BOLA, vx, vy);
+    forge ponto = pontua(bx, 1, CAMPO_W);
+    if (ponto != 0) {
+        // saque em direcao a quem sofreu o ponto
+        g2d.set_pos(w, BOLA, CAMPO_W / 2, CAMPO_H / 2);
+        g2d.set_velocity(w, BOLA, ponto, 1);
+    }
+    return ponto;
+}
+
+// Mundo inicial: 0 raquete do jogador, 1 raquete da IA, 2 bola.
+vein novo_jogo() -> Array<Array<stone>> {
+    forge w = g2d.new_world();
+    g2d.add_box(w, 2, 8, 1, RAQ_H, true, 16777215);
+    g2d.add_box(w, CAMPO_W - 3, 8, 1, RAQ_H, true, 16777215);
+    g2d.add_box(w, CAMPO_W / 2, CAMPO_H / 2, 1, 1, true, 16711680);
+    g2d.set_velocity(w, BOLA, 1, 1);
+    return w;
+}
+
+core main() {
+    if (!game2d_entrada_inicio()) {
+        echo("terminal sem modo cru (stty indisponivel): nada a jogar");
+        return;
+    }
+    forge w = novo_jogo();
+    forge pj: stone = 0;
+    forge pi: stone = 0;
+    forge sair = false;
+    forge tecla: stone = 0;
+    forge dy: stone = 0;
+    forge ponto: stone = 0;
+    while (sair == false) {
+        tecla = game2d_tecla();
+        while (tecla != 0) {
+            if (tecla == 119 || tecla == 87) { g2d.set_pos(w, RAQ_JOG, 2, move_raq(g2d.y(w, RAQ_JOG), -1, CAMPO_H, RAQ_H)); }
+            if (tecla == 115 || tecla == 83) { g2d.set_pos(w, RAQ_JOG, 2, move_raq(g2d.y(w, RAQ_JOG), 1, CAMPO_H, RAQ_H)); }
+            if (tecla == 113 || tecla == 81 || tecla == 3) { sair = true; }
+            tecla = game2d_tecla();
+        }
+        dy = alvo_ia(g2d.y(w, BOLA), 1, g2d.y(w, RAQ_IA), RAQ_H);
+        g2d.set_pos(w, RAQ_IA, CAMPO_W - 3, move_raq(g2d.y(w, RAQ_IA), dy, CAMPO_H, RAQ_H));
+        ponto = passo_bola(w);
+        if (ponto > 0) { pj = pj + 1; }
+        if (ponto < 0) { pi = pi + 1; }
+        game2d_desenha_terminal(w, CAMPO_W, CAMPO_H, "JIo");
+        echo("Jogador " + pj + " x " + pi + " IA    (W/S mover, Q sair)");
+        game2d_quadro(80);
+    }
+    game2d_entrada_fim();
+    echo("placar final: jogador " + pj + " x " + pi + " IA");
+}

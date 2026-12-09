@@ -9,7 +9,14 @@
 // Passo inteiro, eixo X depois eixo Y. Nao use velocidade maior que a menor caixa (sem tunelamento).
 // Colisao so entre dinamica x estatica: duas caixas dinamicas se atravessam.
 
+claim rift
+
 attach {strbuf}
+attach {process}
+attach {chrono}
+
+// read(2) direto: getchar() do libc fica com EOF "pegajoso" (glibc) e nao relê o terminal.
+rift vein _g2d_read(fd: i32, buf: *stone, count: stone) -> stone bind "read" abi c
 
 namespace g2d {
     vein new_world() -> Array<Array<stone>> {
@@ -47,6 +54,12 @@ namespace g2d {
         ofs_array_set(ofs_array_get(w, 5), id, vy);
     }
 
+    // Teleporta a entidade (o jogo usa para reposicionar, ex.: raquete ou bola apos rebote).
+    vein set_pos(w: Array<Array<stone>>, id: stone, x: stone, y: stone) -> void {
+        ofs_array_set(ofs_array_get(w, 0), id, x);
+        ofs_array_set(ofs_array_get(w, 1), id, y);
+    }
+
     vein live(w: Array<Array<stone>>, id: stone) -> bool { return ofs_array_get(ofs_array_get(w, 9), id) == 1; }
 
     // Remove a entidade: ela para de colidir, de se mover e de aparecer. O id nao e reutilizado.
@@ -73,6 +86,8 @@ namespace g2d {
 
     vein x(w: Array<Array<stone>>, id: stone) -> stone { return ofs_array_get(ofs_array_get(w, 0), id); }
     vein y(w: Array<Array<stone>>, id: stone) -> stone { return ofs_array_get(ofs_array_get(w, 1), id); }
+    vein vx(w: Array<Array<stone>>, id: stone) -> stone { return ofs_array_get(ofs_array_get(w, 4), id); }
+    vein vy(w: Array<Array<stone>>, id: stone) -> stone { return ofs_array_get(ofs_array_get(w, 5), id); }
     vein on_ground(w: Array<Array<stone>>, id: stone) -> bool { return ofs_array_get(ofs_array_get(w, 7), id) == 1; }
 
     // sobreposicao estrita de duas caixas (encostar nao conta)
@@ -198,4 +213,87 @@ namespace g2d {
         }
         return strbuf.to_obsidian(b);
     }
+
+    // Grade de texto, uma celula por pixel do mundo. simbolos[id] e o caractere da entidade id
+    // ('#' se faltar); celula vazia = '.'. Linhas separadas por \n. Entidades mortas nao aparecem.
+    vein grade_texto(w: Array<Array<stone>>, largura: stone, altura: stone, simbolos: obsidian) -> obsidian {
+        forge b: StrBuf = strbuf.create(largura * altura + altura + 16);
+        forge n = count(w);
+        forge py: stone = 0;
+        forge px: stone = 0;
+        forge k: stone = 0;
+        forge ch: obsidian = ".";
+        while (py < altura) {
+            px = 0;
+            while (px < largura) {
+                ch = ".";
+                k = 0;
+                while (k < n) {
+                    if (live(w, k) && px >= x(w, k) && px < x(w, k) + ofs_array_get(ofs_array_get(w, 2), k)
+                        && py >= y(w, k) && py < y(w, k) + ofs_array_get(ofs_array_get(w, 3), k)) {
+                        ch = "#";
+                        if (k < ofs_str_len(simbolos)) { ch = ofs_str_substr(simbolos, k, 1); }
+                    }
+                    k = k + 1;
+                }
+                strbuf.append(b, ch);
+                px = px + 1;
+            }
+            strbuf.append(b, "\n");
+            py = py + 1;
+        }
+        return strbuf.to_obsidian(b);
+    }
+}
+
+// ---- Terminal: entrada sem janela (stty via /dev/tty, getchar nao bloqueante) ----
+// shortcut: so POSIX (Linux/macOS). Sem stty/sh a entrada falha e devolve false.
+
+forge __g2d_stty: obsidian = "";
+
+vein _g2d_sem_quebra(s: obsidian) -> obsidian {
+    forge n = ofs_str_len(s);
+    while (n > 0 && ofs_str_char_at(s, n - 1) == 10) { n = n - 1; }
+    return ofs_str_substr(s, 0, n);
+}
+
+// Ativa o modo cru: sem eco, sem Enter, sem Ctrl+C como sinal (Ctrl+C vira tecla 3).
+// Guarda o estado original; chame game2d_entrada_fim() em todo caminho de saida.
+vein game2d_entrada_inicio() -> bool {
+    forge r = process.run("sh", ["-c", "stty -g </dev/tty"]);
+    if (r.exit_code != 0) { return false; }
+    __g2d_stty = _g2d_sem_quebra(r.stdout);
+    forge r2 = process.run("sh", ["-c", "stty -icanon -echo -isig min 0 time 0 </dev/tty"]);
+    return r2.exit_code == 0;
+}
+
+// Restaura o terminal ao estado salvo. Idempotente: seguro chamar sem game2d_entrada_inicio.
+vein game2d_entrada_fim() -> void {
+    if (__g2d_stty != "") {
+        process.run("sh", ["-c", "stty " + __g2d_stty + " </dev/tty"]);
+        __g2d_stty = "";
+    }
+}
+
+// Proxima tecla (codigo do byte) ou 0 se nenhuma. Nao bloqueia (VMIN=0 do modo cru).
+vein game2d_tecla() -> stone {
+    forge buf: *stone = ofs_alloc(8);
+    forge n: stone = 0;
+    forge c: stone = 0;
+    fracture {
+        n = _g2d_read(0 as i32, buf, 1);
+        if (n == 1) { c = *(buf as *u8) as stone; }
+    }
+    ofs_free(buf);
+    return c;
+}
+
+// Espera ms milissegundos (um quadro).
+vein game2d_quadro(ms: stone) -> void {
+    chrono.sleep_ms(ms);
+}
+
+// Limpa o terminal (ANSI) e desenha a grade. simbolos: um caractere por id de entidade.
+vein game2d_desenha_terminal(w: Array<Array<stone>>, largura: stone, altura: stone, simbolos: obsidian) -> void {
+    echo("\x1b[H\x1b[2J" + g2d.grade_texto(w, largura, altura, simbolos));
 }
