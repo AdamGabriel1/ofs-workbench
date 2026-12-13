@@ -34,6 +34,10 @@ a razao em relacao ao mais rapido. Comando com codigo de saida diferente de 0 ap
 cd editor && EDITOR_ROOT=workspace EDITOR_PORT=8090 ofs run lib/editor_server.ofs
 ```
 
+Requer o repositorio `ofsweb` clonado ao lado deste (`../ofsweb` a partir da raiz deste repositorio):
+`editor/lib/editor_server.ofs` faz `attach {F:../../../ofsweb/lib/ofsweb.ofs}`, resolvido em tempo de compilacao;
+sem esse layout o `ofs run` falha ao carregar o `attach`.
+
 Rotas: `GET /` lista arquivos, `GET /edit?p=`, `POST /save`. Caminhos so aceitam
 `[A-Za-z0-9_.-/]`, sem `..`, sem segmentos ocultos e so extensoes de texto. Links simbolicos que saem da
 raiz sao recusados (o caminho real e checado). Escuta em 127.0.0.1.
